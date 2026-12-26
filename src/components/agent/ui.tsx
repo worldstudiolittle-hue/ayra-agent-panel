@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -25,6 +25,73 @@ export function Btn({ on, className, ...props }: ComponentProps<"button"> & { on
         className,
       )}
     />
+  );
+}
+
+/**
+ * A bar between two sections that the Boss drags up or down to resize them. Arrow keys move it
+ * too, and a double click puts it back.
+ */
+export function Divider({
+  label,
+  value,
+  min,
+  max,
+  onDrag,
+  onStep,
+  onReset,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  /** The pointer's height on screen while dragging. */
+  onDrag: (clientY: number) => void;
+  /** -1 for up, 1 for down. */
+  onStep: (dir: -1 | 1) => void;
+  onReset: () => void;
+}) {
+  const [active, setActive] = useState(false);
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={label}
+      aria-valuenow={value}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      title="Drag to resize · double-click to reset"
+      tabIndex={0}
+      data-separator={active ? "active" : "idle"}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setActive(true);
+      }}
+      onPointerMove={(e) => {
+        if (active) onDrag(e.clientY);
+      }}
+      onPointerUp={() => setActive(false)}
+      onPointerCancel={() => setActive(false)}
+      onDoubleClick={onReset}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        e.preventDefault();
+        onStep(e.key === "ArrowUp" ? -1 : 1);
+      }}
+      className={cn(
+        "group relative z-10 grid h-3 shrink-0 cursor-row-resize touch-none place-items-center border-y border-offwhite/12 select-none",
+        active ? "bg-navy-lift" : "bg-navy-deep hover:bg-navy-lift/70",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "h-1 w-10 rounded-full shadow-[0_1px_0_oklch(0_0_0/60%),inset_0_1px_0_oklch(1_0_0/35%)] transition-colors",
+          active ? "bg-mint" : "bg-offwhite/35 group-hover:bg-mint",
+        )}
+      />
+    </div>
   );
 }
 

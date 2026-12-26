@@ -28,12 +28,12 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { viewTitle } from "@/lib/ceo/modules";
 import { useGo } from "@/lib/ceo/nav";
-import { deskStatus, useCeo, useDesk } from "@/lib/ceo/store";
+import { AVATAR_SHARE, TOOL_HEIGHT, clampSize, deskStatus, useCeo, useDesk } from "@/lib/ceo/store";
 import { listen, stopListening, tellAyra, useAyra } from "@/lib/ceo/voice";
 import { cn } from "@/lib/utils";
 
 import { BrainTool, KeyTool, MicTool, TaskTool, type Agent } from "./tools";
-import { IconBtn, ic } from "./ui";
+import { Divider, IconBtn, ic } from "./ui";
 
 type ToolId = "key" | "brain" | "task" | "mic";
 const TOOLS = [
@@ -82,15 +82,31 @@ export function AgentSidebar({
     if (tool) scroller.current?.scrollTo({ top: 0 });
   }, [tool]);
   const status = STATUS[deskStatus(desk, agent.on ?? true)];
+  // The Boss drags the bars between sections to give each the height they want.
+  const panel = useRef<HTMLElement>(null);
+  const toolBox = useRef<HTMLElement>(null);
+  const sizes = useCeo((s) => s.sizes);
+  const quiet = useCeo((s) => s.quiet);
+  const setAvatar = (share: number) =>
+    quiet(
+      (s) => void (s.sizes.avatar = clampSize(share, AVATAR_SHARE.min, AVATAR_SHARE.max)),
+    );
+  const toolMax = () => (panel.current?.clientHeight ?? 600) * TOOL_HEIGHT.maxShare;
+  const setToolHeight = (px: number) =>
+    quiet((s) => void (s.sizes.tool = clampSize(px, TOOL_HEIGHT.min, toolMax())));
   const props = { agent, ...(open ? { open } : {}) };
 
   return (
     <TooltipProvider delayDuration={150}>
       <aside
+        ref={panel}
         aria-label={`${agent.name} sidebar`}
         className="agent-panel flex h-full min-h-0 flex-col overflow-hidden text-sm"
       >
-        <div className="relative h-[40%] min-h-40 shrink-0 overflow-hidden border-b border-offwhite/16 bg-navy-deep">
+        <div
+          style={{ height: `${sizes.avatar}%` }}
+          className="relative min-h-28 shrink-0 overflow-hidden bg-navy-deep"
+        >
           <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-2">
             <span
               role="status"
@@ -117,10 +133,23 @@ export function AgentSidebar({
             ))}
         </div>
 
+        <Divider
+          label={`Resize ${agent.name}'s picture`}
+          value={sizes.avatar}
+          min={AVATAR_SHARE.min}
+          max={AVATAR_SHARE.max}
+          onDrag={(y) => {
+            const box = panel.current?.getBoundingClientRect();
+            if (box) setAvatar(((y - box.top) / box.height) * 100);
+          }}
+          onStep={(dir) => setAvatar(sizes.avatar + dir * 2)}
+          onReset={() => setAvatar(AVATAR_SHARE.start)}
+        />
+
         <div
           role="toolbar"
           aria-label={`${agent.name} tools`}
-          className="tray-3d grid h-16 shrink-0 grid-cols-4 gap-2 px-2.5 pt-2 pb-[11px]"
+          className="tray-3d grid h-12 shrink-0 grid-cols-4 gap-2 px-2.5 pt-1.5 pb-[9px]"
         >
           {TOOLS.map((t) => {
             const on = tool === t.id;
@@ -133,7 +162,7 @@ export function AgentSidebar({
                     aria-pressed={on}
                     onClick={() => setTool(on ? null : t.id)}
                     className={cn(
-                      "key-3d grid cursor-pointer place-items-center rounded-xl border",
+                      "key-3d grid cursor-pointer place-items-center rounded-[10px] border",
                       on
                         ? "border-mint text-mint [--face:var(--navy)]"
                         : "border-offwhite/14 text-offwhite/85 hover:border-mint/45",
@@ -142,14 +171,14 @@ export function AgentSidebar({
                     {on && (
                       <span
                         aria-hidden
-                        className="absolute top-1/2 left-0 h-[18px] w-[3px] -translate-y-1/2 rounded-full bg-lime"
+                        className="absolute top-1/2 left-0 h-3.5 w-[3px] -translate-y-1/2 rounded-full bg-lime"
                       />
                     )}
                     <t.icon
                       strokeWidth={2}
                       fill="currentColor"
                       fillOpacity={0.16}
-                      className="icon-3d size-6"
+                      className="icon-3d size-[18px]"
                       aria-hidden
                     />
                   </button>
@@ -168,14 +197,31 @@ export function AgentSidebar({
         >
           {tool && (
             <section
+              ref={toolBox}
               aria-label={TOOLS.find((t) => t.id === tool)?.name}
-              className="shrink-0 border-b border-offwhite/16 p-3"
+              // Until the Boss drags it, the tool leaves room for the output under it.
+              style={sizes.tool ? { height: sizes.tool } : { maxHeight: "62%" }}
+              className="shrink-0 overflow-x-hidden overflow-y-auto overscroll-contain p-3"
             >
               {tool === "key" && <KeyTool {...props} />}
               {tool === "brain" && <BrainTool {...props} />}
               {tool === "task" && <TaskTool {...props} />}
               {tool === "mic" && <MicTool {...props} />}
             </section>
+          )}
+          {tool && (
+            <Divider
+              label="Resize the open tool"
+              value={sizes.tool}
+              min={0}
+              max={Math.round(toolMax())}
+              onDrag={(y) => {
+                const box = toolBox.current?.getBoundingClientRect();
+                if (box) setToolHeight(y - box.top);
+              }}
+              onStep={(dir) => setToolHeight((toolBox.current?.offsetHeight ?? 0) + dir * 16)}
+              onReset={() => quiet((s) => void (s.sizes.tool = 0))}
+            />
           )}
           <Output agent={agent} connect={() => setTool("key")} scroller={scroller} />
         </div>
@@ -232,7 +278,7 @@ function Output({
 
   return (
     <section aria-label="Output" className="flex flex-1 flex-col">
-      <div className="sticky top-0 z-10 flex h-10 shrink-0 items-center gap-3 border-b border-offwhite/16 bg-navy pr-1.5 pl-3">
+      <div className="sticky top-0 z-10 flex h-9 shrink-0 items-center gap-3 border-b border-offwhite/16 bg-navy pr-1.5 pl-3">
         <div role="tablist" className="flex h-full min-w-0 gap-3">
           {(
             [
@@ -271,7 +317,7 @@ function Output({
         aria-live="polite"
         tabIndex={0}
         aria-label={updates ? `${agent.name} updates` : "Activity log"}
-        className="min-h-24 flex-1 px-3 py-3"
+        className="min-h-20 flex-1 px-3 py-2.5"
       >
         {bare ? (
           <button
@@ -334,13 +380,13 @@ function ModeMenu({ agent }: { agent: Agent }) {
   const Now = desk.running ? Square : desk.mode === "auto" ? Zap : Hand;
   const word = desk.running ? "Running" : desk.mode === "auto" ? "Auto" : "Manual";
   return (
-    <div className="flex shrink-0 px-3 pt-2.5">
+    <div className="flex shrink-0 px-2.5 pt-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             aria-label={`Mode: ${word}. Change mode, start or stop ${agent.name}`}
-            className="key-3d flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-offwhite/18 px-3 text-[13px] font-medium hover:border-mint/45"
+            className="key-3d flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-offwhite/18 px-2.5 text-[13px] font-medium hover:border-mint/45"
           >
             <Now
               strokeWidth={1.75}
@@ -432,7 +478,7 @@ function Composer({ agent, open }: { agent: Agent; open?: (view: string) => void
   return (
     <form
       onSubmit={send}
-      className="shrink-0 px-3 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+      className="shrink-0 px-2.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
     >
       {files.length > 0 && (
         <ul className="mb-2 flex flex-wrap gap-1">

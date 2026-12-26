@@ -267,9 +267,23 @@
 .ayra-short .ayra-figure {
   top: calc(var(--h) * -0.25);
 }
-/* In an agent sidebar the frame is wide and low: her face is centred in it, with no fade. */
+/*
+ * In an agent sidebar her whole look fits the frame: a little room above her headphones, down to
+ * her collar and shoulders, and never wider than the frame. The frame carries the portrait's own
+ * backdrop colour and her edges fade into it, so the sides never show a seam.
+ */
+.ayra-frame.avatar-zone {
+  background: radial-gradient(
+    ellipse at 50% 32%,
+    oklch(0.25 0.045 258),
+    oklch(0.21 0.035 255) 70%
+  );
+}
 .avatar-zone .ayra-figure {
-  top: calc(-1 * min(var(--h) - 100cqh, max(var(--h) * 0.08, var(--h) * 0.45 - 50cqh)));
+  --h: min(calc(100cqh / 0.59), calc(100cqw * 16 / 9));
+  top: calc(-1 * max(0px, min(var(--h) * 0.09, var(--h) - 100cqh)));
+  mask-image: linear-gradient(to right, transparent, black 7%, black 93%, transparent);
+  mask-repeat: no-repeat;
 }
 .ayra-frame.avatar-zone::after {
   display: none;

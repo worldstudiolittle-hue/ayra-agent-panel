@@ -68,6 +68,8 @@ export type State = {
   chat: ChatLine[];
   seenAt: string;
   tabs: string[];
+  /** Heights the Boss dragged: the avatar as a share of the panel (%), the open tool in px (0 = fits its content). */
+  sizes: { avatar: number; tool: number };
   prefs: {
     side: "left" | "right";
     ayraOpen: boolean;
@@ -77,6 +79,14 @@ export type State = {
     motion: boolean;
   };
 };
+
+/** How much of the panel's height the avatar may take, in percent. */
+export const AVATAR_SHARE = { min: 24, max: 62, start: 42 };
+/** The open tool's height in px: never smaller than this, never more than this share of the panel. */
+export const TOOL_HEIGHT = { min: 96, maxShare: 0.6 };
+
+export const clampSize = (n: number, min: number, max: number) =>
+  Math.round(Math.max(min, Math.min(Math.max(min, max), n)));
 
 export const initialState = (): State => ({
   desks: {},
@@ -88,6 +98,7 @@ export const initialState = (): State => ({
   chat: [],
   seenAt: "",
   tabs: ["overview"],
+  sizes: { avatar: AVATAR_SHARE.start, tool: 0 },
   prefs: { side: "left", ayraOpen: true, sound: false, volume: 40, voice: true, motion: true },
 });
 
