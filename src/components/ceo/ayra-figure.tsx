@@ -1,12 +1,14 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-import eyesClosed from "@/assets/ayra-eyes-closed.webp.asset.json";
-import listening from "@/assets/ayra-listening.webp.asset.json";
-import mouthAh from "@/assets/ayra-mouth-ah.webp.asset.json";
-import mouthOh from "@/assets/ayra-mouth-oh.webp.asset.json";
-import portrait from "@/assets/ayra-portrait.webp.asset.json";
-import smileArt from "@/assets/ayra-smile.webp.asset.json";
+import eyesClosed from "@/assets/ayra-eyes-closed-hd.webp.asset.json";
+import happyArt from "@/assets/ayra-happy-hd.webp.asset.json";
+import listening from "@/assets/ayra-listening-hd.webp.asset.json";
+import mouthAh from "@/assets/ayra-mouth-ah-hd.webp.asset.json";
+import mouthOh from "@/assets/ayra-mouth-oh-hd.webp.asset.json";
+import portrait from "@/assets/ayra-portrait-hd.webp.asset.json";
+import smileArt from "@/assets/ayra-smile-hd.webp.asset.json";
+import thinkingArt from "@/assets/ayra-thinking-hd.webp.asset.json";
 import { useCeo } from "@/lib/ceo/store";
 import { useAyra } from "@/lib/ceo/voice";
 import { cn } from "@/lib/utils";
@@ -14,6 +16,9 @@ import { cn } from "@/lib/utils";
 // Where each expression sits on the portrait, as a share of its width and height.
 const EYES = { left: "30.816%", top: "33.691%", width: "38.628%", height: "7.812%" };
 const SMILE = { left: "34.722%", top: "43.75%", width: "29.861%", height: "10.156%" };
+// Her thinking look (eyes up and away) and her happy face, cut from the same portrait.
+const THINK = { left: "28.819%", top: "31.25%", width: "42.361%", height: "10.938%" };
+const HAPPY = { left: "28.819%", top: "31.738%", width: "42.361%", height: "23.438%" };
 const MOUTH = { left: "38.194%", top: "45.166%", width: "23.438%", height: "10.01%" };
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -35,6 +40,11 @@ export function AyraFigure({ className }: { className?: string }) {
   const [blink, setBlink] = useState(false);
   // Her resting smile comes and goes a little, so it never looks painted on.
   const [warmth, setWarmth] = useState(1);
+  // A fuller, happy smile: when she greets the Boss, after she has answered, and now and then.
+  const [happy, setHappy] = useState(false);
+  const happyOff = useRef(0);
+  const beHappy = useRef<(ms: number) => void>(() => undefined);
+  const was = useRef(mode);
   const pose = useRef<HTMLDivElement>(null);
   const glanceUntil = useRef(0);
   const blinkNow = useRef<() => void>(() => undefined);
@@ -74,17 +84,34 @@ export function AyraFigure({ className }: { className?: string }) {
   useEffect(() => {
     if (!motion) return;
     let t = 0;
+    beHappy.current = (ms) => {
+      window.clearTimeout(happyOff.current);
+      setHappy(true);
+      happyOff.current = window.setTimeout(() => setHappy(false), ms);
+    };
     const shift = () => {
       setWarmth(Math.random() < 0.7 ? 1 : rnd(0.45, 0.7));
+      if (useAyra.getState().mode === "idle" && Math.random() < 0.3)
+        beHappy.current(rnd(1800, 3200));
       t = window.setTimeout(shift, rnd(5000, 12000));
     };
     t = window.setTimeout(shift, rnd(5000, 12000));
-    return () => window.clearTimeout(t);
+    const greet = window.setTimeout(() => beHappy.current(2600), 700);
+    return () => {
+      window.clearTimeout(t);
+      window.clearTimeout(greet);
+      window.clearTimeout(happyOff.current);
+      beHappy.current = () => undefined;
+      setHappy(false);
+    };
   }, [motion]);
 
   // She blinks as she changes what she is doing, the way people do when they start to speak.
   useEffect(() => {
     if (mode !== "idle") blinkNow.current();
+    // Having said her piece, she smiles at the Boss.
+    if (mode === "idle" && was.current === "speaking") beHappy.current(2400);
+    was.current = mode;
   }, [mode]);
 
   // A page opening in the workspace draws her attention there for a moment.
@@ -121,7 +148,6 @@ export function AyraFigure({ className }: { className?: string }) {
     let frame = 0;
 
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType === "touch") return;
       const r = el.getBoundingClientRect();
       pointer = {
         x: clamp(((e.clientX - (r.left + r.width / 2)) / window.innerWidth) * 2),
@@ -167,11 +193,11 @@ export function AyraFigure({ className }: { className?: string }) {
 
       const drift = doing === "thinking" ? 1.6 : 1;
       const target = {
-        yaw: posture.yaw + (wave(t, 0.31, 0) * 0.6 + wave(t, 0.73, 1) * 0.3) * drift + look.x * 4,
+        yaw: posture.yaw + (wave(t, 0.31, 0) * 0.6 + wave(t, 0.73, 1) * 0.3) * drift + look.x * 5.5,
         pitch:
           wave(t, 0.27, 2) * 0.4 +
           wave(t, 0.61, 3) * 0.2 -
-          look.y * 2.5 -
+          look.y * 3.2 -
           nod * 2.2 -
           kick * 1 -
           (doing === "listening" ? 1 : 0),
@@ -179,9 +205,11 @@ export function AyraFigure({ className }: { className?: string }) {
           posture.roll +
           wave(t, 0.19, 4) * 0.35 +
           kick * 0.5 * side +
+          look.x * 0.9 +
           (doing === "listening" ? 1.1 : doing === "thinking" ? -1.4 : 0),
-        x: posture.x + look.x * 0.5,
-        y: wave(t, 0.23, 5) * 0.12,
+        // She leans a little towards what she looks at, and bows in as she listens.
+        x: posture.x + look.x * 1.1,
+        y: wave(t, 0.23, 5) * 0.12 + look.y * 0.35 + (doing === "listening" ? 0.35 : 0),
         scale: 1.03 + (doing === "listening" ? 0.014 : doing === "speaking" ? 0.006 : 0),
       };
       const ease = 1 - Math.exp(-dt * (doing === "thinking" ? 2.2 : 3.2));
@@ -201,6 +229,7 @@ export function AyraFigure({ className }: { className?: string }) {
   // A gentle smile at rest and while she listens; it eases while she talks and goes when she thinks.
   const smile =
     mode === "thinking" ? 0 : mode === "speaking" ? 0.5 : mode === "listening" ? 1 : warmth;
+  const glad = happy && mode === "idle" ? 1 : 0;
 
   return (
     <div className={cn("ayra-frame", className)}>
@@ -227,6 +256,21 @@ export function AyraFigure({ className }: { className?: string }) {
               alt=""
               style={{ ...SMILE, opacity: smile * (1 - open * 0.7) }}
               className="transition-opacity duration-700 ease-out"
+            />
+            <img
+              src={happyArt.url}
+              alt=""
+              style={{ ...HAPPY, opacity: glad }}
+              className="transition-opacity duration-700 ease-in-out"
+            />
+            <img
+              src={thinkingArt.url}
+              alt=""
+              style={THINK}
+              className={cn(
+                "transition-opacity duration-300 ease-out",
+                mode === "thinking" ? "opacity-100" : "opacity-0",
+              )}
             />
             {(
               [

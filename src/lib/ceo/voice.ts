@@ -242,7 +242,8 @@ export function tellAyra(text: string, open?: (view: string) => void, as?: strin
     play("good");
     speak(reply);
     if (view) open?.(view);
-  }, 420);
+    // Long enough for the Boss to see her think before she answers.
+  }, 1100);
 }
 
 export function stopListening() {

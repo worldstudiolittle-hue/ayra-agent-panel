@@ -31,5 +31,7 @@ use the editor.
 
 ## Project rules
 
-- This app is only the AYRA agent sidebar, copied from the `design-before-code` repo: keep `src/components/agent`, `src/components/ceo` and `src/lib/ceo` identical to that source and put page-level layout in `src/routes/index.tsx`. Why: the user wants an exact clone of the panel, not a redesign.
+- This app is only the AYRA agent sidebar, first copied from the `design-before-code` repo and now changed here at the user's request: keep its parts in `src/components/agent`, `src/components/ceo` and `src/lib/ceo`, and page-level layout in `src/routes/index.tsx`. Why: the panel stays easy to carry back to the source project.
+- AYRA's face is one portrait plus expression patches cut from edits of that same portrait and placed by percentage in `ayra-figure.tsx`; a new expression is a new patch, never a new portrait. Why: her look must stay identical across expressions.
+- Raised controls use the `key-3d`, `tray-3d`, `well-3d` and `icon-3d` utilities in `src/styles.css`. Why: one place defines the 3D look.
 - All saved panel state goes through the zustand store in `src/lib/ceo/store.ts` (browser storage, rehydrated on mount). Why: one place to swap persistence later.

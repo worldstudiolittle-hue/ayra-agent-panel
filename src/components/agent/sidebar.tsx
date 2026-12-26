@@ -15,7 +15,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 
 import {
@@ -76,6 +76,11 @@ export function AgentSidebar({
 }) {
   const { desk } = useDesk(agent.id);
   const [tool, setTool] = useState<ToolId | null>(null);
+  // Everything below the tool bar scrolls as one column.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tool) scroller.current?.scrollTo({ top: 0 });
+  }, [tool]);
   const status = STATUS[deskStatus(desk, agent.on ?? true)];
   const props = { agent, ...(open ? { open } : {}) };
 
@@ -85,18 +90,19 @@ export function AgentSidebar({
         aria-label={`${agent.name} sidebar`}
         className="agent-panel flex h-full min-h-0 flex-col overflow-hidden text-sm"
       >
-        <header className="flex h-9 shrink-0 items-center gap-2 px-4">
-          <h2 className="truncate text-[15px] font-bold tracking-normal">{agent.name}</h2>
-          <span
-            role="status"
-            aria-label={status.word}
-            title={status.word}
-            className={cn("size-2 shrink-0 rounded-full", status.dot)}
-          />
-          {corner && <div className="ml-auto">{corner}</div>}
-        </header>
-
-        <div className="mt-2 h-[46%] shrink-0 overflow-hidden border-y border-offwhite/16 bg-charcoal">
+        <div className="relative h-[40%] min-h-40 shrink-0 overflow-hidden border-b border-offwhite/16 bg-navy-deep">
+          <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-2">
+            <span
+              role="status"
+              aria-label={status.word}
+              title={status.word}
+              className={cn(
+                "size-2.5 shrink-0 rounded-full shadow-[0_0_0_3px_oklch(0_0_0/35%)]",
+                status.dot,
+              )}
+            />
+            {corner}
+          </div>
           {avatar ??
             (agent.image ? (
               <img
@@ -114,7 +120,7 @@ export function AgentSidebar({
         <div
           role="toolbar"
           aria-label={`${agent.name} tools`}
-          className="grid h-[52px] shrink-0 grid-cols-4 gap-1 bg-charcoal p-1"
+          className="tray-3d grid h-16 shrink-0 grid-cols-4 gap-2 px-2.5 pt-2 pb-[11px]"
         >
           {TOOLS.map((t) => {
             const on = tool === t.id;
@@ -127,10 +133,10 @@ export function AgentSidebar({
                     aria-pressed={on}
                     onClick={() => setTool(on ? null : t.id)}
                     className={cn(
-                      "relative grid cursor-pointer place-items-center rounded-xl border transition-colors",
+                      "key-3d grid cursor-pointer place-items-center rounded-xl border",
                       on
-                        ? "border-mint bg-navy text-mint"
-                        : "border-transparent text-offwhite/75 hover:border-mint/45 hover:bg-mint/10",
+                        ? "border-mint text-mint [--face:var(--navy)]"
+                        : "border-offwhite/14 text-offwhite/85 hover:border-mint/45",
                     )}
                   >
                     {on && (
@@ -139,7 +145,13 @@ export function AgentSidebar({
                         className="absolute top-1/2 left-0 h-[18px] w-[3px] -translate-y-1/2 rounded-full bg-lime"
                       />
                     )}
-                    <t.icon strokeWidth={1.75} className="size-5" aria-hidden />
+                    <t.icon
+                      strokeWidth={2}
+                      fill="currentColor"
+                      fillOpacity={0.16}
+                      className="icon-3d size-6"
+                      aria-hidden
+                    />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent className="border border-offwhite/16 bg-navy text-offwhite">
@@ -150,11 +162,14 @@ export function AgentSidebar({
           })}
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scroller}
+          className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain"
+        >
           {tool && (
             <section
               aria-label={TOOLS.find((t) => t.id === tool)?.name}
-              className="max-h-[62%] shrink-0 overflow-x-hidden overflow-y-auto border-b border-offwhite/16 p-2"
+              className="shrink-0 border-b border-offwhite/16 p-3"
             >
               {tool === "key" && <KeyTool {...props} />}
               {tool === "brain" && <BrainTool {...props} />}
@@ -162,17 +177,28 @@ export function AgentSidebar({
               {tool === "mic" && <MicTool {...props} />}
             </section>
           )}
-          <Output agent={agent} connect={() => setTool("key")} />
+          <Output agent={agent} connect={() => setTool("key")} scroller={scroller} />
         </div>
 
-        <ModeMenu agent={agent} />
-        <Composer {...props} />
+        <div className="tray-3d shrink-0 border-t border-offwhite/16">
+          <ModeMenu agent={agent} />
+          <Composer {...props} />
+        </div>
       </aside>
     </TooltipProvider>
   );
 }
 
-function Output({ agent, connect }: { agent: Agent; connect: () => void }) {
+function Output({
+  agent,
+  connect,
+  scroller,
+}: {
+  agent: Agent;
+  connect: () => void;
+  /** The column this output scrolls in. */
+  scroller: RefObject<HTMLDivElement | null>;
+}) {
   const [tab, setTab] = useState<"updates" | "log">("updates");
   const all = useCeo((s) => s.chat);
   const quiet = useCeo((s) => s.quiet);
@@ -180,15 +206,14 @@ function Output({ agent, connect }: { agent: Agent; connect: () => void }) {
   const heard = useAyra((s) => s.heard);
   const problem = useAyra((s) => s.problem);
   const go = useGo();
-  const box = useRef<HTMLDivElement>(null);
   const chat = all.filter((l) => (l.with ?? "ayra") === agent.id);
   const updates = tab === "updates";
   const bare = updates && desk.connected.length === 0 && !chat.length && !heard && !problem;
   const count = updates ? chat.length : desk.log.length;
 
   useEffect(() => {
-    box.current?.scrollTo({ top: box.current.scrollHeight });
-  }, [count, heard, problem, tab]);
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  }, [count, heard, problem, tab, scroller]);
 
   const copy = () => {
     const text = updates
@@ -206,8 +231,8 @@ function Output({ agent, connect }: { agent: Agent; connect: () => void }) {
   };
 
   return (
-    <section aria-label="Output" className="flex min-h-9 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-offwhite/16 pr-1 pl-3">
+    <section aria-label="Output" className="flex flex-1 flex-col">
+      <div className="sticky top-0 z-10 flex h-10 shrink-0 items-center gap-3 border-b border-offwhite/16 bg-navy pr-1.5 pl-3">
         <div role="tablist" className="flex h-full min-w-0 gap-3">
           {(
             [
@@ -242,12 +267,11 @@ function Output({ agent, connect }: { agent: Agent; connect: () => void }) {
         </div>
       </div>
       <div
-        ref={box}
         role="log"
         aria-live="polite"
         tabIndex={0}
         aria-label={updates ? `${agent.name} updates` : "Activity log"}
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3 py-2"
+        className="min-h-24 flex-1 px-3 py-3"
       >
         {bare ? (
           <button
@@ -264,7 +288,7 @@ function Output({ agent, connect }: { agent: Agent; connect: () => void }) {
                 <p
                   className={cn(
                     "max-w-[90%] rounded-xl px-3 py-1.5 leading-snug break-words",
-                    line.who === "boss" ? "border border-mint/45" : "bg-charcoal",
+                    line.who === "boss" ? "border border-mint/45" : "well-3d",
                   )}
                 >
                   {line.text}
@@ -310,18 +334,18 @@ function ModeMenu({ agent }: { agent: Agent }) {
   const Now = desk.running ? Square : desk.mode === "auto" ? Zap : Hand;
   const word = desk.running ? "Running" : desk.mode === "auto" ? "Auto" : "Manual";
   return (
-    <div className="flex shrink-0 px-2 pb-2">
+    <div className="flex shrink-0 px-3 pt-2.5">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             aria-label={`Mode: ${word}. Change mode, start or stop ${agent.name}`}
-            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-offwhite/18 px-3 text-[13px] font-medium transition-colors hover:border-mint/45 hover:bg-mint/10"
+            className="key-3d flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-offwhite/18 px-3 text-[13px] font-medium hover:border-mint/45"
           >
             <Now
               strokeWidth={1.75}
               aria-hidden
-              className={cn("size-4", desk.running && desk.mode === "auto" && "text-lime")}
+              className={cn("icon-3d size-4", desk.running && desk.mode === "auto" && "text-lime")}
             />
             {word}
             <ChevronDown {...ic} />
@@ -408,7 +432,7 @@ function Composer({ agent, open }: { agent: Agent; open?: (view: string) => void
   return (
     <form
       onSubmit={send}
-      className="shrink-0 bg-charcoal p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="shrink-0 px-3 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
     >
       {files.length > 0 && (
         <ul className="mb-2 flex flex-wrap gap-1">
@@ -431,7 +455,7 @@ function Composer({ agent, open }: { agent: Agent; open?: (view: string) => void
         </ul>
       )}
       <div className="flex items-center gap-2">
-        <div className="flex h-10 min-w-0 flex-1 items-center rounded-full border border-offwhite/18 bg-charcoal pr-1 pl-3.5 focus-within:border-mint">
+        <div className="flex h-10 min-w-0 flex-1 items-center rounded-full border border-offwhite/18 well-3d pr-1 pl-3.5 focus-within:border-mint">
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -487,11 +511,13 @@ function Composer({ agent, open }: { agent: Agent; open?: (view: string) => void
           aria-label="Send"
           disabled={!ready}
           className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-full text-charcoal transition-colors",
-            ready ? "cursor-pointer bg-mint" : "bg-offwhite/30",
+            "key-3d grid size-10 shrink-0 place-items-center rounded-full",
+            ready
+              ? "cursor-pointer text-ink [--face:var(--mint)]"
+              : "text-offwhite/45 [--face:var(--navy-lift)]",
           )}
         >
-          <ArrowUp strokeWidth={1.75} className="size-5" aria-hidden />
+          <ArrowUp strokeWidth={2.25} className="icon-3d size-5" aria-hidden />
         </button>
       </div>
     </form>

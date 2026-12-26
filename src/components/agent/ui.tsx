@@ -3,10 +3,14 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 /** Every icon in the sidebar is a thin line icon. */
-export const ic = { strokeWidth: 1.75, className: "size-4 shrink-0", "aria-hidden": true } as const;
+export const ic = {
+  strokeWidth: 1.75,
+  className: "icon-3d size-4 shrink-0",
+  "aria-hidden": true,
+} as const;
 
 export const FIELD =
-  "h-9 w-full min-w-0 rounded-xl border border-offwhite/18 bg-charcoal px-3 text-sm text-offwhite outline-hidden placeholder:text-offwhite/45 focus-visible:border-mint [color-scheme:dark]";
+  "h-9 w-full min-w-0 rounded-xl border border-offwhite/18 well-3d px-3 text-sm text-offwhite outline-hidden placeholder:text-offwhite/45 focus-visible:border-mint [color-scheme:dark]";
 
 export function Btn({ on, className, ...props }: ComponentProps<"button"> & { on?: boolean }) {
   return (
@@ -14,10 +18,10 @@ export function Btn({ on, className, ...props }: ComponentProps<"button"> & { on
       type="button"
       {...props}
       className={cn(
-        "inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[13px] font-medium transition-colors disabled:cursor-default disabled:opacity-40",
+        "key-3d mb-[3px] inline-flex h-8 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[13px] font-medium disabled:cursor-default disabled:opacity-40",
         on
-          ? "border-mint bg-navy text-mint"
-          : "border-offwhite/18 text-offwhite hover:border-mint/45 hover:bg-mint/10",
+          ? "border-mint text-mint [--face:var(--navy)]"
+          : "border-offwhite/18 text-offwhite hover:border-mint/45",
         className,
       )}
     />
@@ -62,13 +66,13 @@ export function Toggle({
       onClick={() => onChange(!on)}
       className={cn(
         "relative h-5 w-9 shrink-0 cursor-pointer rounded-full border transition-colors",
-        on ? "border-mint bg-mint" : "border-offwhite/18 bg-charcoal",
+        on ? "border-mint bg-mint" : "border-offwhite/18 well-3d",
       )}
     >
       <span
         className={cn(
-          "absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform",
-          on ? "translate-x-4 bg-charcoal" : "bg-offwhite",
+          "absolute top-0.5 left-0.5 size-3.5 rounded-full shadow-[0_1px_2px_oklch(0_0_0/60%)] transition-transform",
+          on ? "translate-x-4 bg-navy-deep" : "bg-offwhite",
         )}
       />
     </button>
