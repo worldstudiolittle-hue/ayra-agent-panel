@@ -1,10 +1,15 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import calmArt from "@/assets/ayra-calm-hd.webp.asset.json";
 import eyesClosed from "@/assets/ayra-eyes-closed-hd.webp.asset.json";
 import happyArt from "@/assets/ayra-happy-hd.webp.asset.json";
 import listening from "@/assets/ayra-listening-hd.webp.asset.json";
+import lookDown from "@/assets/ayra-look-down-hd.webp.asset.json";
+import lookLeft from "@/assets/ayra-look-left-hd.webp.asset.json";
+import lookRight from "@/assets/ayra-look-right-hd.webp.asset.json";
 import mouthAh from "@/assets/ayra-mouth-ah-hd.webp.asset.json";
+import mouthEe from "@/assets/ayra-mouth-ee-hd.webp.asset.json";
 import mouthOh from "@/assets/ayra-mouth-oh-hd.webp.asset.json";
 import portrait from "@/assets/ayra-portrait-hd.webp.asset.json";
 import smileArt from "@/assets/ayra-smile-hd.webp.asset.json";
@@ -19,6 +24,10 @@ const SMILE = { left: "34.722%", top: "43.75%", width: "29.861%", height: "10.15
 // Her thinking look (eyes up and away) and her happy face, cut from the same portrait.
 const THINK = { left: "28.819%", top: "31.25%", width: "42.361%", height: "10.938%" };
 const HAPPY = { left: "28.819%", top: "31.738%", width: "42.361%", height: "23.438%" };
+// Her eyes turned left, right and down, and softly half closed: the same box as the thinking look.
+const GAZE = THINK;
+const MOUTH_EE = { left: "36.458%", top: "45.166%", width: "26.91%", height: "13.672%" };
+type Gaze = "ahead" | "left" | "right" | "down";
 const MOUTH = { left: "38.194%", top: "45.166%", width: "23.438%", height: "10.01%" };
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -37,7 +46,12 @@ export function AyraFigure({ className }: { className?: string }) {
   const open = useAyra((s) => s.open);
   const motion = useCeo((s) => s.prefs.motion);
   const where = useRouterState({ select: (s) => s.location.searchStr });
-  const [blink, setBlink] = useState(false);
+  // Her eyelids: 0 open, 1 half way, 2 shut. A blink passes through half way both ways.
+  const [lid, setLid] = useState<0 | 1 | 2>(0);
+  // Where her eyes point. They move first and quickly; her head follows more slowly.
+  const [gaze, setGaze] = useState<Gaze>("ahead");
+  // Now and then her eyes soften and rest half closed for a moment.
+  const [calm, setCalm] = useState(false);
   // Her resting smile comes and goes a little, so it never looks painted on.
   const [warmth, setWarmth] = useState(1);
   // A fuller, happy smile: when she greets the Boss, after she has answered, and now and then.
@@ -53,11 +67,20 @@ export function AyraFigure({ className }: { className?: string }) {
     if (!motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let t = 0;
     const close = (then: () => void) => {
-      setBlink(true);
-      t = window.setTimeout(() => {
-        setBlink(false);
-        then();
-      }, 130);
+      const steps: [0 | 1 | 2, number][] = [
+        [1, 45],
+        [2, rnd(70, 110)],
+        [1, 60],
+        [0, 0],
+      ];
+      const run = (i: number) => {
+        const step = steps[i];
+        if (!step) return;
+        setLid(step[0]);
+        if (step[0] === 0) then();
+        else t = window.setTimeout(() => run(i + 1), step[1]);
+      };
+      run(0);
     };
     const next = (delay: number) => {
       t = window.setTimeout(
@@ -78,12 +101,14 @@ export function AyraFigure({ className }: { className?: string }) {
     return () => {
       window.clearTimeout(t);
       blinkNow.current = () => undefined;
+      setLid(0);
     };
   }, [motion]);
 
   useEffect(() => {
     if (!motion) return;
     let t = 0;
+    let calmOff = 0;
     beHappy.current = (ms) => {
       window.clearTimeout(happyOff.current);
       setHappy(true);
@@ -93,6 +118,11 @@ export function AyraFigure({ className }: { className?: string }) {
       setWarmth(Math.random() < 0.7 ? 1 : rnd(0.45, 0.7));
       if (useAyra.getState().mode === "idle" && Math.random() < 0.3)
         beHappy.current(rnd(1800, 3200));
+      else if (useAyra.getState().mode === "idle" && Math.random() < 0.25) {
+        setCalm(true);
+        window.clearTimeout(calmOff);
+        calmOff = window.setTimeout(() => setCalm(false), rnd(2200, 3800));
+      }
       t = window.setTimeout(shift, rnd(5000, 12000));
     };
     t = window.setTimeout(shift, rnd(5000, 12000));
@@ -100,6 +130,8 @@ export function AyraFigure({ className }: { className?: string }) {
     return () => {
       window.clearTimeout(t);
       window.clearTimeout(greet);
+      window.clearTimeout(calmOff);
+      setCalm(false);
       window.clearTimeout(happyOff.current);
       beHappy.current = () => undefined;
       setHappy(false);
@@ -146,6 +178,10 @@ export function AyraFigure({ className }: { className?: string }) {
     let pointer = { x: 0, y: 0, at: -1e9 };
     let last = performance.now();
     let frame = 0;
+    let eyes: Gaze = "ahead";
+    // With nothing to follow, her eyes wander off for a moment now and then, as people's do.
+    let wander = { x: 0, y: 0, until: 0 };
+    let nextWander = performance.now() + rnd(5000, 9000);
 
     const onMove = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
@@ -190,10 +226,39 @@ export function AyraFigure({ className }: { className?: string }) {
         const r = el.getBoundingClientRect();
         look = { x: r.left + r.width / 2 > window.innerWidth / 2 ? -0.9 : 0.9, y: 0.15 };
       } else if (now - pointer.at < 4000) look = pointer;
+      else if (doing === "idle") {
+        if (now > nextWander) {
+          const pick = Math.random();
+          wander = {
+            x: pick < 0.4 ? -0.6 : pick < 0.8 ? 0.6 : 0,
+            y: pick < 0.8 ? rnd(-0.1, 0.2) : 0.7,
+            until: now + rnd(700, 1500),
+          };
+          nextWander = now + rnd(6000, 13000);
+        }
+        if (now < wander.until) look = wander;
+      }
+
+      // Her eyes jump to what she looks at; a little slack stops them flickering at the edges.
+      const far = eyes === "ahead" ? 0.26 : 0.15;
+      const want: Gaze =
+        doing === "thinking"
+          ? "ahead"
+          : look.x < -far
+            ? "left"
+            : look.x > far
+              ? "right"
+              : look.y > (eyes === "down" ? 0.3 : 0.42)
+                ? "down"
+                : "ahead";
+      if (want !== eyes) {
+        eyes = want;
+        setGaze(want);
+      }
 
       const drift = doing === "thinking" ? 1.6 : 1;
       const target = {
-        yaw: posture.yaw + (wave(t, 0.31, 0) * 0.6 + wave(t, 0.73, 1) * 0.3) * drift + look.x * 5.5,
+        yaw: posture.yaw + (wave(t, 0.31, 0) * 0.6 + wave(t, 0.73, 1) * 0.3) * drift + look.x * 6.5,
         pitch:
           wave(t, 0.27, 2) * 0.4 +
           wave(t, 0.61, 3) * 0.2 -
@@ -205,12 +270,16 @@ export function AyraFigure({ className }: { className?: string }) {
           posture.roll +
           wave(t, 0.19, 4) * 0.35 +
           kick * 0.5 * side +
-          look.x * 0.9 +
+          look.x * 1.3 +
           (doing === "listening" ? 1.1 : doing === "thinking" ? -1.4 : 0),
         // She leans a little towards what she looks at, and bows in as she listens.
-        x: posture.x + look.x * 1.1,
-        y: wave(t, 0.23, 5) * 0.12 + look.y * 0.35 + (doing === "listening" ? 0.35 : 0),
-        scale: 1.03 + (doing === "listening" ? 0.014 : doing === "speaking" ? 0.006 : 0),
+        x: posture.x + look.x * 1.6,
+        y: wave(t, 0.23, 5) * 0.12 + look.y * 0.6 + (doing === "listening" ? 0.35 : 0),
+        scale:
+          1.03 +
+          // She leans in a touch towards something below her.
+          Math.max(0, look.y) * 0.008 +
+          (doing === "listening" ? 0.014 : doing === "speaking" ? 0.006 : 0),
       };
       const ease = 1 - Math.exp(-dt * (doing === "thinking" ? 2.2 : 3.2));
       for (const k of ["yaw", "pitch", "roll", "x", "y", "scale"] as const) {
@@ -274,18 +343,39 @@ export function AyraFigure({ className }: { className?: string }) {
             />
             {(
               [
-                ["oh", mouthOh.url],
-                ["ah", mouthAh.url],
+                ["left", lookLeft.url],
+                ["right", lookRight.url],
+                ["down", lookDown.url],
               ] as const
-            ).map(([id, src]) => {
+            ).map(([id, src]) => (
+              <img
+                key={id}
+                src={src}
+                alt=""
+                data-gaze={id}
+                style={GAZE}
+                className={cn(
+                  "transition-opacity duration-100 ease-out",
+                  gaze === id && mode !== "thinking" ? "opacity-100" : "opacity-0",
+                )}
+              />
+            ))}
+            {(
+              [
+                ["oh", mouthOh.url, MOUTH],
+                ["ah", mouthAh.url, MOUTH],
+                ["ee", mouthEe.url, MOUTH_EE],
+              ] as const
+            ).map(([id, src, box]) => {
               const on = mouth === id ? open : 0;
               return (
                 <img
                   key={id}
                   src={src}
                   alt=""
+                  data-mouth={id}
                   style={{
-                    ...MOUTH,
+                    ...box,
                     // Part-open lips are the open mouth drawn lower and lighter.
                     opacity: Math.min(1, on * 2.2),
                     transform: `scaleY(${0.72 + 0.28 * on})`,
@@ -295,10 +385,29 @@ export function AyraFigure({ className }: { className?: string }) {
               );
             })}
             <img
+              src={calmArt.url}
+              alt=""
+              data-eyes="calm"
+              style={GAZE}
+              className={cn(
+                "transition-opacity duration-700 ease-in-out",
+                calm && gaze === "ahead" && mode === "idle" ? "opacity-100" : "opacity-0",
+              )}
+            />
+            {/* The same half-closed eyes, shown for an instant on the way into and out of a blink. */}
+            <img
+              src={calmArt.url}
+              alt=""
+              data-eyes="half"
+              style={GAZE}
+              className={lid === 1 ? "opacity-100" : "opacity-0"}
+            />
+            <img
               src={eyesClosed.url}
               alt=""
+              data-eyes="closed"
               style={EYES}
-              className={cn("transition-opacity duration-75", blink ? "opacity-100" : "opacity-0")}
+              className={lid === 2 ? "opacity-100" : "opacity-0"}
             />
           </div>
         </div>

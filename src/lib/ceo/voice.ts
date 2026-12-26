@@ -5,7 +5,7 @@ import { nowIso, uid } from "./fmt";
 import { play } from "./sound";
 import { useCeo } from "./store";
 
-export type Mouth = "closed" | "oh" | "ah";
+export type Mouth = "closed" | "oh" | "ah" | "ee";
 type AyraState = {
   mode: "idle" | "listening" | "thinking" | "speaking";
   mouth: Mouth;
@@ -60,14 +60,16 @@ function viseme(text: string, pos: number): { mouth: Mouth; open: number } {
   if (ch === "a") return { mouth: "ah", open: 1 };
   if (ch === "o") return { mouth: "oh", open: 1 };
   if (ch === "u" || ch === "w") return { mouth: "oh", open: 0.7 };
-  if (ch === "i" || ch === "y") return { mouth: "ah", open: 0.45 };
+  // "ee" sounds stretch her lips wide rather than dropping her jaw.
+  if (ch === "i" || ch === "y") return { mouth: "ee", open: 0.8 };
   if (ch === "e") {
     // A final "e" is mostly silent ("make", "done").
     const silent =
       pos > 1 && !/[a-z]/i.test(text.charAt(pos + 1)) && /[a-z]/i.test(text.charAt(pos - 1));
-    return { mouth: "ah", open: silent ? 0.2 : 0.65 };
+    return silent ? { mouth: "ah", open: 0.2 } : { mouth: "ee", open: 0.9 };
   }
   if (/[fv]/.test(ch)) return { mouth: "ah", open: 0.12 };
+  if (/[sztdnl]/.test(ch)) return { mouth: "ee", open: 0.4 };
   // Any other consonant leans towards the vowel that follows it, lips only part open.
   const next = /[aeiouw]/i.exec(text.slice(pos + 1, pos + 3))?.[0].toLowerCase();
   return { mouth: next === "o" || next === "u" || next === "w" ? "oh" : "ah", open: 0.3 };
