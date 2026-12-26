@@ -1,8 +1,10 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
+import depthArt from "@/assets/ayra-depth.png.asset.json";
 import calmArt from "@/assets/ayra-calm-hd.webp.asset.json";
 import eyesClosed from "@/assets/ayra-eyes-closed-hd.webp.asset.json";
+import facesArt from "@/assets/ayra-faces.webp.asset.json";
 import happyArt from "@/assets/ayra-happy-hd.webp.asset.json";
 import listening from "@/assets/ayra-listening-hd.webp.asset.json";
 import lookDown from "@/assets/ayra-look-down-hd.webp.asset.json";
@@ -18,6 +20,8 @@ import { useCeo } from "@/lib/ceo/store";
 import { useAyra } from "@/lib/ceo/voice";
 import { cn } from "@/lib/utils";
 
+import { createAyra3D, FACES, type Ayra3D, type FaceName } from "./ayra-3d";
+
 // Where each expression sits on the portrait, as a share of its width and height.
 const EYES = { left: "30.816%", top: "33.691%", width: "38.628%", height: "7.812%" };
 const SMILE = { left: "34.722%", top: "43.75%", width: "29.861%", height: "10.156%" };
@@ -29,6 +33,21 @@ const GAZE = THINK;
 const MOUTH_EE = { left: "36.458%", top: "45.166%", width: "26.91%", height: "13.672%" };
 type Gaze = "ahead" | "left" | "right" | "down";
 const MOUTH = { left: "38.194%", top: "45.166%", width: "23.438%", height: "10.01%" };
+
+// How quickly each expression arrives in her 3D form (per second); 0 means at once.
+const PACE: Record<FaceName, number> = {
+  smile: 3,
+  happy: 3,
+  thinking: 9,
+  left: 30,
+  right: 30,
+  down: 30,
+  calm: 3,
+  oh: 45,
+  ah: 45,
+  ee: 45,
+  closed: 0,
+};
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (n: number) => Math.max(-1, Math.min(1, n));
@@ -60,6 +79,15 @@ export function AyraFigure({ className }: { className?: string }) {
   const beHappy = useRef<(ms: number) => void>(() => undefined);
   const was = useRef(mode);
   const pose = useRef<HTMLDivElement>(null);
+  // Her 3D form is drawn here once it is ready; until then, and where a browser can't, the flat
+  // picture below shows instead.
+  const stage = useRef<HTMLCanvasElement>(null);
+  const [solid, setSolid] = useState(false);
+  const face = useRef<{ want: Record<FaceName, number>; half: boolean; listening: number }>({
+    want: { smile: 0, happy: 0, thinking: 0, left: 0, right: 0, down: 0, calm: 0, oh: 0, ah: 0, ee: 0, closed: 0 },
+    half: false,
+    listening: 0,
+  });
   const glanceUntil = useRef(0);
   const blinkNow = useRef<() => void>(() => undefined);
 
@@ -179,6 +207,25 @@ export function AyraFigure({ className }: { className?: string }) {
     let last = performance.now();
     let frame = 0;
     let eyes: Gaze = "ahead";
+    let body: Ayra3D | null = null;
+    let over = false;
+    const shown = FACES.map(() => 0);
+    let glow = 0;
+    if (stage.current)
+      void createAyra3D(
+        stage.current,
+        { portrait: portrait.url, listening: listening.url, faces: facesArt.url, depth: depthArt.url },
+        () => {
+          body = null;
+          setSolid(false);
+        },
+      ).then((made) => {
+        if (over) made?.dispose();
+        else if (made) {
+          body = made;
+          setSolid(true);
+        }
+      });
     // With nothing to follow, her eyes wander off for a moment now and then, as people's do.
     let wander = { x: 0, y: 0, until: 0 };
     let nextWander = performance.now() + rnd(5000, 9000);
@@ -285,13 +332,36 @@ export function AyraFigure({ className }: { className?: string }) {
       for (const k of ["yaw", "pitch", "roll", "x", "y", "scale"] as const) {
         cur[k] += (target[k] - cur[k]) * ease;
       }
-      el.style.transform = `perspective(1400px) translate3d(${cur.x.toFixed(3)}%, ${cur.y.toFixed(3)}%, 0) rotateY(${cur.yaw.toFixed(3)}deg) rotateX(${cur.pitch.toFixed(3)}deg) rotate(${cur.roll.toFixed(3)}deg) scale(${cur.scale.toFixed(4)})`;
+      if (body) {
+        const f = face.current;
+        FACES.forEach((layer, i) => {
+          const pace = PACE[layer.name];
+          const want = f.want[layer.name];
+          const was = shown[i] ?? 0;
+          shown[i] = pace ? was + (want - was) * (1 - Math.exp(-dt * pace)) : want;
+        });
+        glow += (f.listening - glow) * (1 - Math.exp(-dt * 4));
+        const calmAt = FACES.findIndex((l) => l.name === "calm");
+        const out = f.half ? shown.map((v, i) => (i === calmAt ? 1 : v)) : shown;
+        // In 3D her head really turns, so it can turn further than the flat picture could tilt.
+        body.draw(
+          { ...cur, yaw: cur.yaw * 1.7, pitch: cur.pitch * 1.6, roll: cur.roll * 1.1 },
+          out,
+          glow,
+          t,
+        );
+      } else
+        el.style.transform = `perspective(1400px) translate3d(${cur.x.toFixed(3)}%, ${cur.y.toFixed(3)}%, 0) rotateY(${cur.yaw.toFixed(3)}deg) rotateX(${cur.pitch.toFixed(3)}deg) rotate(${cur.roll.toFixed(3)}deg) scale(${cur.scale.toFixed(4)})`;
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", onMove);
+      over = true;
+      body?.dispose();
+      body = null;
+      setSolid(false);
     };
   }, [motion]);
 
@@ -300,10 +370,30 @@ export function AyraFigure({ className }: { className?: string }) {
     mode === "thinking" ? 0 : mode === "speaking" ? 0.5 : mode === "listening" ? 1 : warmth;
   const glad = happy && mode === "idle" ? 1 : 0;
 
+  const lips = (id: "oh" | "ah" | "ee") => (mouth === id ? Math.min(1, open * 2.2) : 0);
+  const looking = (id: Gaze) => (gaze === id && mode !== "thinking" ? 1 : 0);
+  face.current = {
+    want: {
+      smile: smile * (1 - open * 0.7),
+      happy: glad,
+      thinking: mode === "thinking" ? 1 : 0,
+      left: looking("left"),
+      right: looking("right"),
+      down: looking("down"),
+      calm: calm && gaze === "ahead" && mode === "idle" ? 1 : 0,
+      oh: lips("oh"),
+      ah: lips("ah"),
+      ee: lips("ee"),
+      closed: lid === 2 ? 1 : 0,
+    },
+    half: lid === 1,
+    listening: mode === "listening" ? 1 : 0,
+  };
+
   return (
     <div className={cn("ayra-frame", className)}>
       <div className="ayra-figure">
-        <div ref={pose} className="ayra-pose">
+        <div ref={pose} className={cn("ayra-pose", solid && "opacity-0")}>
           <div className="ayra-breath">
             <img
               src={portrait.url}
@@ -411,6 +501,12 @@ export function AyraFigure({ className }: { className?: string }) {
             />
           </div>
         </div>
+        <canvas
+          ref={stage}
+          aria-hidden
+          data-ayra-3d={solid ? "on" : "off"}
+          className={cn("absolute inset-0 size-full", solid ? "opacity-100" : "opacity-0")}
+        />
       </div>
     </div>
   );
