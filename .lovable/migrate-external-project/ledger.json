@@ -1,0 +1,7 @@
+[
+  {"capability":"code: AYRA agent sidebar (panel, avatar, tools, output, mode, composer)","source":"github ceoayraai-blip/design-before-code","outcome":"migrate","status":"verified","next_action":"none"},
+  {"capability":"code: workspace, module rail, 45 module pages, preferences","source":"github","outcome":"excluded by user request (only the AYRA panel)","status":"accepted","next_action":"none"},
+  {"capability":"assets: AYRA portrait and expression images","source":"source project CDN","outcome":"migrate","status":"verified","next_action":"none"},
+  {"capability":"records: panel settings and chat in browser storage","source":"localStorage","outcome":"kept as in source (per browser)","status":"accepted","next_action":"none"},
+  {"capability":"schema, auth, providers, endpoints, webhooks, schedules, secrets","source":"none in source","outcome":"not applicable","status":"accepted","next_action":"none"}
+]

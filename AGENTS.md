@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- This app is only the AYRA agent sidebar, copied from the `design-before-code` repo: keep `src/components/agent`, `src/components/ceo` and `src/lib/ceo` identical to that source and put page-level layout in `src/routes/index.tsx`. Why: the user wants an exact clone of the panel, not a redesign.
+- All saved panel state goes through the zustand store in `src/lib/ceo/store.ts` (browser storage, rehydrated on mount). Why: one place to swap persistence later.
