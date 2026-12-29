@@ -35,3 +35,4 @@ use the editor.
 - AYRA's face is one portrait plus expression patches cut from edits of that same portrait and placed by percentage in `ayra-figure.tsx`; a new expression is a new patch, never a new portrait. Why: her look must stay identical across expressions.
 - Raised controls use the `key-3d`, `tray-3d`, `well-3d` and `icon-3d` utilities in `src/styles.css`. Why: one place defines the 3D look.
 - All saved panel state goes through the zustand store in `src/lib/ceo/store.ts` (browser storage, rehydrated on mount). Why: one place to swap persistence later.
+- AI calls run in server functions in `src/lib/ceo/*.functions.ts` through `@lovable.dev/ai-gateway`; the panel calls them with `useServerFn`. Why: the AI key stays on the server.

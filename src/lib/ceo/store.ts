@@ -3,6 +3,8 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 
+import type { DaySummary } from "./summary";
+
 /**
  * The only place the panel reads or writes saved data. For now that is view
  * settings and the chat, kept in this browser; swap the persistence here.
@@ -37,6 +39,8 @@ export type Desk = {
   rules: string[];
   tasks: DeskTask[];
   log: { id: string; text: string; at: string }[];
+  /** The latest AI-written summary of a day of this log. */
+  summary?: DaySummary;
 };
 
 export const emptyDesk = (): Desk => ({

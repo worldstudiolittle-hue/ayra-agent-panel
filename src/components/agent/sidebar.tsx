@@ -41,6 +41,7 @@ import {
 } from "@/lib/ceo/voice";
 import { cn } from "@/lib/utils";
 
+import { DailySummary } from "./summary";
 import { BrainTool, KeyTool, MicTool, TaskTool, type Agent } from "./tools";
 import { Btn, Divider, IconBtn, ic } from "./ui";
 
@@ -97,9 +98,7 @@ export function AgentSidebar({
   const sizes = useCeo((s) => s.sizes);
   const quiet = useCeo((s) => s.quiet);
   const setAvatar = (share: number) =>
-    quiet(
-      (s) => void (s.sizes.avatar = clampSize(share, AVATAR_SHARE.min, AVATAR_SHARE.max)),
-    );
+    quiet((s) => void (s.sizes.avatar = clampSize(share, AVATAR_SHARE.min, AVATAR_SHARE.max)));
   const toolMax = () => (panel.current?.clientHeight ?? 600) * TOOL_HEIGHT.maxShare;
   const setToolHeight = (px: number) =>
     quiet((s) => void (s.sizes.tool = clampSize(px, TOOL_HEIGHT.min, toolMax())));
@@ -266,8 +265,12 @@ function Output({
   const bare = updates && desk.connected.length === 0 && !chat.length && !heard && !problem;
   const count = updates ? chat.length : desk.log.length;
 
+  // New lines keep the newest in view; opening the Activity Log starts at its summary.
+  const shownTab = useRef(tab);
   useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+    const opened = shownTab.current !== tab && tab === "log";
+    shownTab.current = tab;
+    scroller.current?.scrollTo({ top: opened ? 0 : scroller.current.scrollHeight });
   }, [count, heard, problem, tab, scroller]);
 
   const copy = () => {
@@ -282,7 +285,11 @@ function Output({
   const clear = () => {
     if (updates)
       quiet((s) => void (s.chat = s.chat.filter((l) => (l.with ?? "ayra") !== agent.id)));
-    else edit((d) => void (d.log = []));
+    else
+      edit((d) => {
+        d.log = [];
+        delete d.summary;
+      });
   };
 
   return (
@@ -367,16 +374,22 @@ function Output({
             )}
           </ol>
         ) : desk.log.length === 0 ? (
-          <p className="text-offwhite/60">No activity yet.</p>
+          <>
+            <DailySummary agent={agent} />
+            <p className="text-offwhite/60">No activity yet.</p>
+          </>
         ) : (
-          <ol className="space-y-1">
-            {desk.log.map((l) => (
-              <li key={l.id} className="flex gap-2 text-[13px] leading-snug">
-                <time className="shrink-0 text-offwhite/60">{clock(l.at)}</time>
-                <span className="min-w-0 break-words">{l.text}</span>
-              </li>
-            ))}
-          </ol>
+          <>
+            <DailySummary agent={agent} />
+            <ol className="space-y-1">
+              {desk.log.map((l) => (
+                <li key={l.id} className="flex gap-2 text-[13px] leading-snug">
+                  <time className="shrink-0 text-offwhite/60">{clock(l.at)}</time>
+                  <span className="min-w-0 break-words">{l.text}</span>
+                </li>
+              ))}
+            </ol>
+          </>
         )}
       </div>
     </section>
