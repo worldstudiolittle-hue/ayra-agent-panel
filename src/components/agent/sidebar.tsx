@@ -10,6 +10,7 @@ import {
   ListChecks,
   Mic,
   Paperclip,
+  Pause,
   Play,
   Square,
   X,
@@ -29,11 +30,19 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { viewTitle } from "@/lib/ceo/modules";
 import { useGo } from "@/lib/ceo/nav";
 import { AVATAR_SHARE, TOOL_HEIGHT, clampSize, deskStatus, useCeo, useDesk } from "@/lib/ceo/store";
-import { listen, stopListening, tellAyra, useAyra } from "@/lib/ceo/voice";
+import {
+  listen,
+  pauseAyra,
+  resumeAyra,
+  stopAyra,
+  stopListening,
+  tellAyra,
+  useAyra,
+} from "@/lib/ceo/voice";
 import { cn } from "@/lib/utils";
 
 import { BrainTool, KeyTool, MicTool, TaskTool, type Agent } from "./tools";
-import { Divider, IconBtn, ic } from "./ui";
+import { Btn, Divider, IconBtn, ic } from "./ui";
 
 type ToolId = "key" | "brain" | "task" | "mic";
 const TOOLS = [
@@ -380,7 +389,7 @@ function ModeMenu({ agent }: { agent: Agent }) {
   const Now = desk.running ? Square : desk.mode === "auto" ? Zap : Hand;
   const word = desk.running ? "Running" : desk.mode === "auto" ? "Auto" : "Manual";
   return (
-    <div className="flex shrink-0 px-2.5 pt-2">
+    <div className="flex shrink-0 items-center gap-2 px-2.5 pt-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -446,6 +455,38 @@ function ModeMenu({ agent }: { agent: Agent }) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <VoiceControls agent={agent} />
+    </div>
+  );
+}
+
+/**
+ * Stop, Wait and Continue for the agent's voice. They appear only while there is something to
+ * stop, hold or carry on with.
+ */
+function VoiceControls({ agent }: { agent: Agent }) {
+  const mode = useAyra((s) => s.mode);
+  const held = useAyra((s) => s.held);
+  const busy = mode === "speaking" || mode === "thinking";
+  if (!busy && !held) return null;
+  const key = "mb-0 h-7 rounded-full px-2.5";
+  return (
+    <div role="group" aria-label={`${agent.name}'s voice`} className="ml-auto flex gap-1.5">
+      {held ? (
+        <Btn className={key} on onClick={resumeAyra}>
+          <Play {...ic} />
+          Continue
+        </Btn>
+      ) : (
+        <Btn className={key} onClick={pauseAyra}>
+          <Pause {...ic} />
+          Wait
+        </Btn>
+      )}
+      <Btn className={key} onClick={stopAyra}>
+        <Square {...ic} />
+        Stop
+      </Btn>
     </div>
   );
 }

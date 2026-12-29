@@ -87,11 +87,15 @@ out vec4 color;
 void main() {
   vec3 c = texture(u_portrait, v_uv).rgb;
   if (u_listen > 0.003) c = mix(c, texture(u_listening, v_uv).rgb, u_listen);
+  // Measured here, outside the loop, so a patch's edge never reads a blurred copy of the sheet.
+  vec2 dx = dFdx(v_uv);
+  vec2 dy = dFdy(v_uv);
   for (int i = 0; i < ${N}; i++) {
     if (u_on[i] < 0.003) continue;
     vec2 q = (v_uv - u_at[i].xy) / u_at[i].zw;
     if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) continue;
-    vec4 s = texture(u_faces, u_uv[i].xy + q * u_uv[i].zw);
+    vec2 k = u_uv[i].zw / u_at[i].zw;
+    vec4 s = textureGrad(u_faces, u_uv[i].xy + q * u_uv[i].zw, dx * k, dy * k);
     c = mix(c, s.rgb, s.a * u_on[i]);
   }
   color = vec4(c, 1.0);
